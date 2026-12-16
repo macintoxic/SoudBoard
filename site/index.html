@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SoundBoard — Botões de som</title>
+  <meta name="description" content="Soundboard com botões de som: toque, pare, adicione, remova e compartilhe áudios.">
+  <meta name="theme-color" content="#0c0e14">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SoundBoard">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-logo" src="./icons/icon-192.png" alt="" width="32" height="32">
+        <h1>SoundBoard</h1>
+      </div>
+      <div class="topbar-actions">
+        <button id="installBtn" class="btn ghost small" type="button" hidden>Instalar</button>
+        <button id="addBtn" class="btn primary small" type="button">
+          <span aria-hidden="true">＋</span> Adicionar
+        </button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="currentColor" d="M10 2a8 8 0 1 0 4.9 14.32l5.39 5.39 1.42-1.42-5.39-5.39A8 8 0 0 0 10 2Zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12Z"/>
+        </svg>
+        <input id="search" type="search" inputmode="search" enterkeyhint="search"
+               placeholder="Buscar por tag (ex.: grito, meme, whatsapp)"
+               aria-label="Buscar sons por tag" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="clearSearch" class="clear-btn" type="button" aria-label="Limpar busca" hidden>×</button>
+      </div>
+      <div class="tag-suggestions" id="tagSuggestions" aria-label="Sugestões de tags"></div>
+    </div>
+
+    <div class="statusline">
+      <span id="count" aria-live="polite"></span>
+      <span id="nowPlaying" aria-live="polite"></span>
+      <button id="restoreBtn" class="link-btn" type="button" hidden>Restaurar sons padrão</button>
+    </div>
+
+    <main id="listWrap" class="list-wrap" aria-label="Lista de sons">
+      <div id="listSpacer" class="list-spacer">
+        <div id="listContent" class="list-content"></div>
+      </div>
+      <div id="empty" class="empty" hidden>
+        <div class="empty-icon" aria-hidden="true">🔎</div>
+        <p class="empty-title" id="emptyTitle">Nenhum som encontrado</p>
+        <p class="empty-sub" id="emptySub">Tente buscar por outra tag.</p>
+        <div class="empty-tags" id="emptyTags"></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toastText"></span>
+    <button id="toastAction" class="toast-action" type="button" hidden></button>
+  </div>
+
+  <dialog id="addDialog" class="dialog" aria-labelledby="addTitleHeading">
+    <form id="addForm" class="dialog-form" novalidate>
+      <h2 id="addTitleHeading">Adicionar botão</h2>
+      <p class="dialog-hint">Escolha um áudio do seu celular ou computador. Ele fica salvo no aparelho e funciona offline.</p>
+
+      <label class="field">
+        <span>Título</span>
+        <input id="addTitle" name="title" type="text" required maxlength="60" placeholder="Ex.: Minha risada" autocomplete="off">
+      </label>
+
+      <label class="field">
+        <span>Tags <small>(separadas por vírgula)</small></span>
+        <input id="addTags" name="tags" type="text" maxlength="120" placeholder="Ex.: risada, meme, whatsapp" autocomplete="off">
+      </label>
+      <p class="field-help">As tags são o que a busca procura. Se deixar em branco, as palavras do título viram tags.</p>
+
+      <label class="field">
+        <span>Arquivo de áudio</span>
+        <input id="addFile" name="file" type="file" accept="audio/*" required>
+      </label>
+
+      <p id="addError" class="form-error" role="alert" hidden></p>
+
+      <div class="dialog-actions">
+        <button id="addCancel" class="btn ghost" type="button">Cancelar</button>
+        <button class="btn primary" type="submit" id="addSubmit">Adicionar botão</button>
+      </div>
+    </form>
+  </dialog>
+
+  <audio id="player" preload="auto"></audio>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

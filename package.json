@@ -1,0 +1,13 @@
+{
+  "name": "soundboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PWA de soundboard com busca por tags, lista virtual, compartilhamento e botões adicionados pelo usuário.",
+  "scripts": {
+    "dev": "node tools/serve.mjs",
+    "start": "node tools/serve.mjs",
+    "scrape": "node tools/scrape.mjs",
+    "icons": "python tools/make-icons.py"
+  }
+}
