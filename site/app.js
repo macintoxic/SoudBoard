@@ -66,6 +66,8 @@ let deferredPrompt = null;
 
 const shareCache = new Map();
 const customUrls = new Map();
+const builtinBlobCache = new Map();
+const builtinUrlCache = new Map();
 
 /* ---------------- utilidades ---------------- */
 
@@ -419,13 +421,31 @@ function stopPlayback() {
   setActive(null);
 }
 
-function ensureUrl(item) {
-  if (item.builtin) return new URL(item.file, location.href).href;
-  let url = customUrls.get(item.id);
-  if (!url) {
-    url = URL.createObjectURL(item.blob);
-    customUrls.set(item.id, url);
+async function getAudioBlob(item) {
+  if (!item.builtin) return item.blob;
+  let blob = builtinBlobCache.get(item.id);
+  if (blob) return blob;
+  const res = await fetch(new URL(item.file, location.href));
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  blob = await res.blob();
+  builtinBlobCache.set(item.id, blob);
+  return blob;
+}
+
+async function getAudioUrl(item) {
+  if (!item.builtin) {
+    let url = customUrls.get(item.id);
+    if (!url) {
+      url = URL.createObjectURL(item.blob);
+      customUrls.set(item.id, url);
+    }
+    return url;
   }
+  let url = builtinUrlCache.get(item.id);
+  if (url) return url;
+  const blob = await getAudioBlob(item);
+  url = URL.createObjectURL(blob);
+  builtinUrlCache.set(item.id, url);
   return url;
 }
 
@@ -437,13 +457,14 @@ async function togglePlay(item) {
   const token = ++playToken;
   audio.pause();
   setActive(null);
-
-  const url = ensureUrl(item);
-  if (audio.src !== new URL(url, location.href).href) audio.src = url;
-  try { audio.currentTime = 0; } catch { /* ainda sem mídia */ }
-
   setActive(item.id);
   try {
+    /* Busca o arquivo inteiro via fetch (o service worker guarda em cache) e toca
+       por um object URL. Assim não dependemos de requisições Range do <audio>. */
+    const url = await getAudioUrl(item);
+    if (token !== playToken) return;
+    if (audio.src !== new URL(url, location.href).href) audio.src = url;
+    try { audio.currentTime = 0; } catch { /* ainda sem mídia */ }
     await audio.play();
     if (token !== playToken) return;
   } catch (err) {
@@ -487,17 +508,12 @@ function shareFileName(item, mime) {
 }
 
 async function buildShareFile(item) {
-  if (item.builtin) {
-    if (shareCache.has(item.id)) return shareCache.get(item.id);
-    const res = await fetch(new URL(item.file, location.href));
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const blob = await res.blob();
-    const file = new File([blob], shareFileName(item, res.headers.get('content-type')), { type: blob.type || 'audio/mpeg' });
-    shareCache.set(item.id, file);
-    return file;
-  }
-  const type = item.mime || (item.blob && item.blob.type) || 'audio/mpeg';
-  return new File([item.blob], shareFileName(item, type), { type });
+  if (shareCache.has(item.id)) return shareCache.get(item.id);
+  const blob = await getAudioBlob(item);
+  const type = (blob && blob.type) || item.mime || 'audio/mpeg';
+  const file = new File([blob], shareFileName(item, type), { type });
+  shareCache.set(item.id, file);
+  return file;
 }
 
 async function shareItem(item) {

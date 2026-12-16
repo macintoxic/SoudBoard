@@ -1,6 +1,6 @@
-/* SoundBoard — service worker (offline / shell + áudios) */
+/* SoundBoard — service worker (offline: shell + catálogo; áudios em cache sob demanda) */
 /* Ao alterar arquivos do app ou o catálogo, incremente VERSION. */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `soundboard-${VERSION}`;
 
 const CORE = [
@@ -20,21 +20,9 @@ const CORE = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
+    // O catálogo pode ser grande: guarda só o app + metadados.
+    // Os áudios são guardados quando tocados/compartilhados (veja o fetch abaixo).
     await cache.addAll(CORE.map((u) => new URL(u, self.location.href).href));
-    try {
-      const res = await fetch(new URL('./data/sounds.json', self.location.href).href, { cache: 'no-store' });
-      if (res.ok) {
-        const sounds = await res.json();
-        await Promise.allSettled((Array.isArray(sounds) ? sounds : []).map(async (s) => {
-          if (s && s.file) {
-            const url = new URL('./' + String(s.file).replace(/^\.?\//, ''), self.location.href).href;
-            await cache.add(url);
-          }
-        }));
-      }
-    } catch (err) {
-      // Sem conexão durante a instalação: o shell essencial ainda fica em cache.
-    }
     await self.skipWaiting();
   })());
 });
@@ -53,6 +41,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // Requisições parciais (Range) não são guardadas no cache.
+  if (req.headers.has('range')) return;
 
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
@@ -74,7 +65,7 @@ self.addEventListener('fetch', (event) => {
     if (cached) return cached;
     try {
       const res = await fetch(req);
-      if (res && res.ok && res.type === 'basic') {
+      if (res && res.status === 200 && res.type === 'basic') {
         cache.put(req, res.clone()).catch(() => {});
       }
       return res;
