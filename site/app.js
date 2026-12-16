@@ -2,6 +2,8 @@
 
 const DATA_URL = './data/sounds.json';
 const LS_HIDDEN = 'soundboard.hidden-defaults.v1';
+const LS_FAVORITES = 'soundboard.favorites.v1';
+const LS_OVERRIDES = 'soundboard.builtin-overrides.v1';
 const DB_NAME = 'soundboard';
 const DB_VERSION = 1;
 const STORE = 'sounds';
@@ -40,6 +42,13 @@ const els = {
   addError: document.getElementById('addError'),
   addCancel: document.getElementById('addCancel'),
   addSubmit: document.getElementById('addSubmit'),
+  editDialog: document.getElementById('editDialog'),
+  editForm: document.getElementById('editForm'),
+  editTitle: document.getElementById('editTitle'),
+  editTags: document.getElementById('editTags'),
+  editError: document.getElementById('editError'),
+  editCancel: document.getElementById('editCancel'),
+  editSubmit: document.getElementById('editSubmit'),
   player: document.getElementById('player'),
 };
 
@@ -51,6 +60,10 @@ let customRecords = [];
 let items = [];
 let filtered = [];
 let hidden = loadHidden();
+let favorites = loadFavorites();
+let overrides = loadOverrides();
+let favoritesOnly = false;
+let editingId = null;
 
 let cols = 3;
 let rowH = 164;
@@ -142,6 +155,40 @@ function persistHidden() {
   }
 }
 
+function loadFavorites() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(LS_FAVORITES) || '[]');
+    return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function persistFavorites() {
+  try {
+    localStorage.setItem(LS_FAVORITES, JSON.stringify([...favorites]));
+  } catch {
+    /* sem localStorage: mantém em memória */
+  }
+}
+
+function loadOverrides() {
+  try {
+    const obj = JSON.parse(localStorage.getItem(LS_OVERRIDES) || '{}');
+    return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistOverrides() {
+  try {
+    localStorage.setItem(LS_OVERRIDES, JSON.stringify(overrides));
+  } catch {
+    /* sem localStorage: mantém em memória */
+  }
+}
+
 let dbPromise = null;
 function openDb() {
   if (!dbPromise) {
@@ -197,7 +244,13 @@ function rebuildItems() {
   const list = [];
   for (const s of builtinCatalog) {
     if (hidden.has(s.id)) continue;
-    list.push({ ...s, builtin: true });
+    const ov = overrides[s.id];
+    const item = { ...s, builtin: true };
+    if (ov && typeof ov === 'object') {
+      if (typeof ov.title === 'string' && ov.title.trim()) item.title = ov.title;
+      if (Array.isArray(ov.tags)) item.tags = ov.tags;
+    }
+    list.push(item);
   }
   for (const c of customRecords) {
     list.push({ ...c, builtin: false });
@@ -216,9 +269,10 @@ function rebuildItems() {
 function computeFiltered() {
   const query = normalize(els.search.value);
   const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
-  filtered = tokens.length
-    ? items.filter((it) => tokens.every((t) => it._search.includes(t)))
-    : items.slice();
+  filtered = items.filter((it) => {
+    if (favoritesOnly && !favorites.has(it.id)) return false;
+    return tokens.length === 0 || tokens.every((t) => it._search.includes(t));
+  });
 }
 
 function applyFilter({ resetScroll = true } = {}) {
@@ -236,10 +290,15 @@ function applyFilter({ resetScroll = true } = {}) {
 function updateStatus() {
   const raw = els.search.value.trim();
   const n = filtered.length;
-  els.count.textContent = raw
-    ? `${n} ${n === 1 ? 'som' : 'sons'} com a tag “${raw}”`
-    : `${n} ${n === 1 ? 'som' : 'sons'}`;
-  els.restoreBtn.hidden = hidden.size === 0;
+  let text;
+  if (favoritesOnly) {
+    const noun = n === 1 ? 'favorito' : 'favoritos';
+    text = raw ? `${n} ${noun} com a tag “${raw}”` : `${n} ${noun}`;
+  } else {
+    text = raw ? `${n} ${n === 1 ? 'som' : 'sons'} com a tag “${raw}”` : `${n} ${n === 1 ? 'som' : 'sons'}`;
+  }
+  els.count.textContent = text;
+  els.restoreBtn.hidden = hidden.size === 0 && Object.keys(overrides).length === 0;
   updateNowPlaying();
 }
 
@@ -254,6 +313,21 @@ function updateEmptyState() {
   if (!empty) return;
 
   const raw = els.search.value.trim();
+  if (favoritesOnly) {
+    if (raw) {
+      els.emptyIcon.textContent = '🔎';
+      els.emptyTitle.textContent = 'Nenhum favorito com essas tags';
+      els.emptySub.textContent = 'Tente outra tag ou desative o filtro de favoritos.';
+      renderEmptyTags();
+    } else {
+      els.emptyIcon.textContent = '🤍';
+      els.emptyTitle.textContent = 'Você ainda não tem favoritos';
+      els.emptySub.textContent = 'Toque no ♥ de um som para guardá-lo aqui.';
+      els.emptyTags.innerHTML = '';
+    }
+    return;
+  }
+
   if (raw) {
     els.emptyIcon.textContent = '🔎';
     els.emptyTitle.textContent = 'Nenhum som com essas tags';
@@ -277,8 +351,12 @@ function chipHtml(tag, pressed = false) {
 
 function renderTagSuggestions() {
   const suggestions = availableSuggestions();
-  els.tagSuggestions.innerHTML = suggestions.map((t) => chipHtml(t)).join('');
-  els.tagSuggestions.hidden = suggestions.length === 0;
+  const favCount = items.reduce((acc, it) => acc + (favorites.has(it.id) ? 1 : 0), 0);
+  const favChip = items.length
+    ? `<button class="chip fav-chip" id="favoritesFilter" type="button" aria-pressed="${favoritesOnly}">♥ Favoritos${favCount ? ` <span class="fav-count">${favCount}</span>` : ''}</button>`
+    : '';
+  els.tagSuggestions.innerHTML = favChip + suggestions.map((t) => chipHtml(t)).join('');
+  els.tagSuggestions.hidden = items.length === 0;
 }
 
 function renderEmptyTags() {
@@ -287,6 +365,8 @@ function renderEmptyTags() {
 
 function updateChipsState() {
   const query = normalize(els.search.value);
+  const favChip = document.getElementById('favoritesFilter');
+  if (favChip) favChip.setAttribute('aria-pressed', String(favoritesOnly));
   document.querySelectorAll('.chip[data-tag]').forEach((chip) => {
     chip.setAttribute('aria-pressed', String(normalize(chip.dataset.tag) === query && query !== ''));
   });
@@ -310,7 +390,7 @@ function setupMetrics() {
   const wide = window.matchMedia('(min-width: 600px)').matches;
   const padX = wide ? 28 : 20;
   const gap = 6;
-  const minItem = 100;
+  const minItem = 112;
   const width = els.listWrap.clientWidth || document.documentElement.clientWidth;
   const usable = Math.max(0, width - padX);
   cols = Math.max(2, Math.min(8, Math.floor((usable + gap) / (minItem + gap))));
@@ -318,10 +398,12 @@ function setupMetrics() {
 
 function cardHtml(it) {
   const active = activeId === it.id;
+  const fav = favorites.has(it.id);
   const title = esc(it.title);
   const tagsLine = esc(it.tags.slice(0, 6).join(' · '));
   const tagsTitle = esc(it.tags.join(', '));
   const color = validColor(it.color) || '#FF4D6D';
+  const favLabel = fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
   return (
     `<div class="sound${active ? ' playing' : ''}" data-sound-id="${esc(it.id)}">` +
       `<button class="sound-btn" type="button" data-action="play" data-id="${esc(it.id)}" ` +
@@ -332,8 +414,14 @@ function cardHtml(it) {
       `<div class="sound-title" title="${tagsTitle}">${title}</div>` +
       `<div class="sound-tags" title="${tagsTitle}">${tagsLine}</div>` +
       `<div class="sound-actions">` +
+        `<button class="icon-btn fav-btn${fav ? ' is-fav' : ''}" type="button" data-action="favorite" data-id="${esc(it.id)}" aria-pressed="${fav}" title="${favLabel}" aria-label="${favLabel}: ${title}">` +
+          `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>` +
+        `</button>` +
         `<button class="icon-btn" type="button" data-action="share" data-id="${esc(it.id)}" title="Compartilhar áudio" aria-label="Compartilhar ${title}">` +
           `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/></svg>` +
+        `</button>` +
+        `<button class="icon-btn" type="button" data-action="edit" data-id="${esc(it.id)}" title="Editar título e tags" aria-label="Editar ${title}">` +
+          `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>` +
         `</button>` +
         `<button class="icon-btn danger" type="button" data-action="delete" data-id="${esc(it.id)}" title="Remover botão" aria-label="Remover ${title}">` +
           `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Zm4 2v8h1v-8h-1Zm3 0v8h1v-8h-1Z"/></svg>` +
@@ -558,6 +646,111 @@ async function shareItem(item) {
   showToast('Compartilhamento nativo indisponível: o áudio foi baixado.');
 }
 
+/* ---------------- favoritos ---------------- */
+
+function updateFavoriteButton(id) {
+  const fav = favorites.has(id);
+  const label = fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+  els.listContent.querySelectorAll(`.sound[data-sound-id="${escId(id)}"] .fav-btn`).forEach((btn) => {
+    btn.classList.toggle('is-fav', fav);
+    btn.setAttribute('aria-pressed', String(fav));
+    btn.title = label;
+    const title = btn.closest('.sound')?.querySelector('.sound-title')?.textContent || '';
+    btn.setAttribute('aria-label', `${label}: ${title}`);
+  });
+}
+
+function toggleFavorite(id) {
+  if (!items.some((i) => i.id === id)) return;
+  const added = !favorites.has(id);
+  if (added) favorites.add(id);
+  else favorites.delete(id);
+  persistFavorites();
+  renderTagSuggestions();
+  updateChipsState();
+  if (favoritesOnly) applyFilter({ resetScroll: false });
+  else {
+    updateFavoriteButton(id);
+    updateStatus();
+  }
+  showToast(added ? 'Adicionado aos favoritos.' : 'Removido dos favoritos.');
+}
+
+/* ---------------- editar título e tags ---------------- */
+
+function showEditError(message) {
+  els.editError.textContent = message;
+  els.editError.hidden = !message;
+}
+
+function openEditDialog(id) {
+  const item = items.find((i) => i.id === id);
+  if (!item) return;
+  editingId = id;
+  showEditError('');
+  els.editTitle.value = item.title;
+  els.editTags.value = item.tags.join(', ');
+  if (typeof els.editDialog.showModal === 'function') els.editDialog.showModal();
+  else els.editDialog.setAttribute('open', '');
+  setTimeout(() => { els.editTitle.focus(); els.editTitle.select(); }, 30);
+}
+
+function closeEditDialog() {
+  if (typeof els.editDialog.close === 'function') els.editDialog.close();
+  else els.editDialog.removeAttribute('open');
+  editingId = null;
+}
+
+function revealItem(id) {
+  const idx = filtered.findIndex((i) => i.id === id);
+  if (idx < 0) return;
+  requestAnimationFrame(() => {
+    const row = Math.floor(idx / cols);
+    const top = Math.max(0, row * rowH - (els.listWrap.clientHeight - rowH) / 2);
+    els.listWrap.scrollTop = top;
+    renderVirtual(true);
+    flashCard(id);
+  });
+}
+
+async function handleEditSubmit(event) {
+  event.preventDefault();
+  const id = editingId;
+  if (!id) return;
+  const item = items.find((i) => i.id === id);
+  if (!item) { closeEditDialog(); return; }
+
+  const title = els.editTitle.value.trim();
+  if (!title) return showEditError('Dê um título ao som.');
+  const tagsRaw = els.editTags.value.trim();
+  const typedTags = tagsRaw.split(',').map((t) => normalize(t)).filter(Boolean);
+  const tags = [...new Set(typedTags.length ? typedTags : titleToTags(title))];
+
+  try {
+    if (item.builtin) {
+      overrides[id] = { title: title.slice(0, 60), tags };
+      persistOverrides();
+    } else {
+      const rec = customRecords.find((r) => r.id === id);
+      if (!rec) { closeEditDialog(); return; }
+      const updated = { ...rec, title: title.slice(0, 60), tags };
+      await idbPut(updated);
+      customRecords = customRecords.map((r) => (r.id === id ? updated : r));
+    }
+  } catch (err) {
+    console.error(err);
+    showEditError('Não foi possível salvar as alterações.');
+    return;
+  }
+
+  shareCache.delete(id);
+  closeEditDialog();
+  rebuildItems();
+  applyFilter({ resetScroll: false });
+  revealItem(id);
+  showToast('Dados atualizados.');
+}
+
 /* ---------------- remover / desfazer ---------------- */
 
 async function deleteItem(id) {
@@ -681,20 +874,11 @@ async function handleAddSubmit(event) {
     els.addForm.reset();
 
     els.search.value = '';
+    favoritesOnly = false;
     syncClearButton();
     rebuildItems();
     applyFilter({ resetScroll: true });
-
-    const idx = filtered.findIndex((i) => i.id === record.id);
-    if (idx >= 0) {
-      requestAnimationFrame(() => {
-        const row = Math.floor(idx / cols);
-        const top = Math.max(0, row * rowH - (els.listWrap.clientHeight - rowH) / 2);
-        els.listWrap.scrollTop = top;
-        renderVirtual(true);
-        flashCard(record.id);
-      });
-    }
+    revealItem(record.id);
     showToast('Botão adicionado.');
   } catch (err) {
     console.error(err);
@@ -768,11 +952,20 @@ function bindEvents() {
     if (!item) return;
     const action = btn.dataset.action;
     if (action === 'play') togglePlay(item);
+    else if (action === 'favorite') toggleFavorite(item.id);
     else if (action === 'share') shareItem(item);
+    else if (action === 'edit') openEditDialog(item.id);
     else if (action === 'delete') deleteItem(item.id);
   });
 
   const handleChipClick = (event) => {
+    const favBtn = event.target.closest('#favoritesFilter');
+    if (favBtn) {
+      favoritesOnly = !favoritesOnly;
+      renderTagSuggestions();
+      applyFilter({ resetScroll: true });
+      return;
+    }
     const chip = event.target.closest('.chip[data-tag]');
     if (!chip) return;
     const tag = chip.dataset.tag;
@@ -783,9 +976,11 @@ function bindEvents() {
   els.emptyTags.addEventListener('click', handleChipClick);
 
   els.restoreBtn.addEventListener('click', () => {
-    if (hidden.size === 0) return;
+    if (hidden.size === 0 && Object.keys(overrides).length === 0) return;
     hidden.clear();
     persistHidden();
+    overrides = {};
+    persistOverrides();
     rebuildItems();
     applyFilter({ resetScroll: false });
     showToast('Sons padrão restaurados.');
@@ -798,8 +993,15 @@ function bindEvents() {
     if (event.target === els.addDialog) closeAddDialog();
   });
 
+  els.editCancel.addEventListener('click', closeEditDialog);
+  els.editForm.addEventListener('submit', handleEditSubmit);
+  els.editDialog.addEventListener('click', (event) => {
+    if (event.target === els.editDialog) closeEditDialog();
+  });
+  els.editDialog.addEventListener('close', () => { editingId = null; });
+
   document.addEventListener('keydown', (event) => {
-    if (event.key === '/' && !els.addDialog.open && document.activeElement !== els.search) {
+    if (event.key === '/' && !els.addDialog.open && !els.editDialog.open && document.activeElement !== els.search) {
       const tag = (document.activeElement && document.activeElement.tagName) || '';
       if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
         event.preventDefault();

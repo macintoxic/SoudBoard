@@ -1,6 +1,6 @@
 /* SoundBoard — service worker (offline: shell + catálogo; áudios em cache sob demanda) */
 /* Ao alterar arquivos do app ou o catálogo, incremente VERSION. */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `soundboard-${VERSION}`;
 
 const CORE = [

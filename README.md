@@ -10,6 +10,8 @@ O catálogo inicial tem **1.431 sons** baixados da listagem **"Bombando em Brasi
 - **Lista em ordem alfabética** (locale `pt-BR`) com **virtual scroll**: só as linhas visíveis (mais uma pequena margem de pré-renderização) ficam no DOM, então dá para crescer o catálogo sem travar.
 - **Tocar / parar no mesmo botão**: toca ao tocar; tocar de novo enquanto toca para o som. Só um som toca por vez; tocar em outro botão troca o som.
 - **Compartilhar áudio**: botão de compartilhar usa o menu nativo do Android (`navigator.share` com o arquivo `.mp3`). Se o navegador não suportar compartilhar arquivos, o áudio é baixado como alternativa.
+- **Favoritos**: botão ♥ em cada cartão marca/desmarca o som; o chip "♥ Favoritos" na barra de tags filtra a lista (pode combinar com a busca por tags). Os favoritos ficam salvos no aparelho (`localStorage`).
+- **Editar dados**: botão de lápis abre um diálogo para mudar título e tags. Em sons do catálogo a alteração fica salva como ajuste local (`localStorage`); em sons adicionados por você o registro é atualizado no IndexedDB. "Restaurar sons padrão" também desfaz essas edições nos sons do catálogo (os favoritos permanecem).
 - **Adicionar botão**: escolhe um áudio do aparelho, define título e tags. O arquivo fica salvo no navegador (IndexedDB) e funciona offline.
 - **Remover botão**: qualquer botão pode ser removido, com **Desfazer** no aviso. Sons padrão removidos podem ser restaurados pelo link "Restaurar sons padrão"; sons adicionados por você são apagados do aparelho (a menos que você clique em Desfazer na hora).
 - **PWA offline**: service worker guarda a página, o catálogo e cada áudio depois que ele é tocado ou compartilhado (cache sob demanda, sem baixar o catálogo inteiro na instalação); instalável na tela inicial pelo Chrome.
@@ -77,7 +79,7 @@ Opções: `--url`, `--pages`, `--force` (baixa de novo áudios existentes), `--n
 - Os metadados são mesclados por `id`, então rodar de novo não apaga os sons já baixados, e páginas vazias/404 encerram a varredura automaticamente.
 - Sons com "estourad" no nome/metadados são pulados; se já estavam no catálogo, são removidos e seus arquivos são apagados.
 - Para melhorar a busca de sons novos, adicione tags em `tools/curated-tags.json` usando o `id` do som como chave e rode o script de novo.
-- **Importante:** o service worker guarda o app + `data/sounds.json` em cache com um nome de versão, e os áudios entram no cache quando são tocados/compartilhados. Depois de mudar o catálogo ou qualquer arquivo do app, incremente `VERSION` em `site/sw.js` (ex.: `v3` → `v4`) para o cache offline ser renovado.
+- **Importante:** o service worker guarda o app + `data/sounds.json` em cache com um nome de versão, e os áudios entram no cache quando são tocados/compartilhados. Depois de mudar o catálogo ou qualquer arquivo do app, incremente `VERSION` em `site/sw.js` (ex.: `v4` → `v5`) para o cache offline ser renovado.
 
 ## Estrutura
 

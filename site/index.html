@@ -97,6 +97,31 @@
     </form>
   </dialog>
 
+  <dialog id="editDialog" class="dialog" aria-labelledby="editHeading">
+    <form id="editForm" class="dialog-form" novalidate>
+      <h2 id="editHeading">Editar botão</h2>
+      <p class="dialog-hint">Altere o título e as tags. As tags são o que a busca procura.</p>
+
+      <label class="field">
+        <span>Título</span>
+        <input id="editTitle" name="title" type="text" required maxlength="60" autocomplete="off">
+      </label>
+
+      <label class="field">
+        <span>Tags <small>(separadas por vírgula)</small></span>
+        <input id="editTags" name="tags" type="text" maxlength="120" autocomplete="off">
+      </label>
+      <p class="field-help">Se deixar as tags em branco, as palavras do título viram tags.</p>
+
+      <p id="editError" class="form-error" role="alert" hidden></p>
+
+      <div class="dialog-actions">
+        <button id="editCancel" class="btn ghost" type="button">Cancelar</button>
+        <button class="btn primary" type="submit" id="editSubmit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
   <audio id="player" preload="auto"></audio>
   <script type="module" src="./app.js"></script>
 </body>
