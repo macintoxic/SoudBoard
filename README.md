@@ -81,6 +81,31 @@ Opções: `--url`, `--pages`, `--force` (baixa de novo áudios existentes), `--n
 - Para melhorar a busca de sons novos, adicione tags em `tools/curated-tags.json` usando o `id` do som como chave e rode o script de novo.
 - **Importante:** o service worker guarda o app + `data/sounds.json` em cache com um nome de versão, e os áudios entram no cache quando são tocados/compartilhados. Depois de mudar o catálogo ou qualquer arquivo do app, incremente `VERSION` em `site/sw.js` (ex.: `v4` → `v5`) para o cache offline ser renovado.
 
+## App nativo Android (MVP em NSH)
+
+Em [`native/`](native) há um MVP do app feito com [NSH (Native Shell)](https://github.com/longbridge/nsh): UI em TSX renderizada com views nativas Android. Ele tem o mesmo visual escuro do PWA:
+
+![MVP nativo rodando no celular](docs/nsh-mvp.png)
+
+- 34 sons curtos (≤ 5 s) do catálogo do PWA embutidos no APK, tocados com `Sound` (SoundPool no Android);
+- busca por tags, chips de tags e filtro “♥ Favoritos”;
+- tocar/parar no mesmo botão e o destaque volta ao normal quando o som termina;
+- favoritos persistidos no `Storage` do NSH (sobrevivem a fechar/abrir o app);
+- `<List>` nativo virtualizado (grid de 3 colunas no celular);
+- “+ Adicionar”, compartilhar, editar e remover ainda são placeholders desta primeira etapa.
+
+Metadados ainda vêm de [`native/src/catalog.ts`](native/src/catalog.ts) (gerado a partir do `site/data/sounds.json`); SQLite + edição/adição/compartilhamento entram na próxima etapa (crate Rust em `ext/`).
+
+Pré-requisitos: NSH (`nsh`), Android SDK com `platforms;android-35`, `build-tools` e `platform-tools`, e um aparelho/emulador (Android 8+). Neste PC o SDK foi montado em `C:\Users\macin\tools\android\sdk` (junctions para os componentes já baixados), com `ANDROID_HOME`/`ANDROID_SDK_ROOT` configurados no usuário; o `nsh` ficou em `%LOCALAPPDATA%\nsh\bin`.
+
+```powershell
+cd native
+nsh check
+nsh package --target android --run   # compila, instala e abre no aparelho via adb
+```
+
+O APK fica em `native/.nsh/out/SoundBoard.apk` (assinado com a debug key). O app instalado no aparelho de teste tem o id `com.macintoxic.soundboard`.
+
 ## Estrutura
 
 ```
@@ -100,6 +125,8 @@ tools/
   serve.mjs               → servidor local (sem dependências)
   make-icons.py           → gera os ícones com Pillow (opcional)
 .github/workflows/pages.yml → deploy automático no GitHub Pages
+native/                   → MVP do app nativo em NSH (App.tsx + catálogo curto + 34 MP3s)
+docs/nsh-mvp.png          → captura do MVP nativo rodando no aparelho
 ```
 
 ## Observações
