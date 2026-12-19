@@ -81,30 +81,37 @@ Opções: `--url`, `--pages`, `--force` (baixa de novo áudios existentes), `--n
 - Para melhorar a busca de sons novos, adicione tags em `tools/curated-tags.json` usando o `id` do som como chave e rode o script de novo.
 - **Importante:** o service worker guarda o app + `data/sounds.json` em cache com um nome de versão, e os áudios entram no cache quando são tocados/compartilhados. Depois de mudar o catálogo ou qualquer arquivo do app, incremente `VERSION` em `site/sw.js` (ex.: `v4` → `v5`) para o cache offline ser renovado.
 
-## App nativo Android (MVP em NSH)
+## App nativo Android (NSH)
 
-Em [`native/`](native) há um MVP do app feito com [NSH (Native Shell)](https://github.com/longbridge/nsh): UI em TSX renderizada com views nativas Android. Ele tem o mesmo visual escuro do PWA:
+Em [`native/`](native) está o app nativo feito com [NSH (Native Shell)](https://github.com/longbridge/nsh): UI em TSX com views nativas Android e um crate Rust próprio para o banco SQLite.
 
-![MVP nativo rodando no celular](docs/nsh-mvp.png)
+![App nativo com o catálogo completo](docs/nsh-native.png)
+![Filtro Medo e Delírio](docs/nsh-medo.png)
 
-- 34 sons curtos (≤ 5 s) do catálogo do PWA embutidos no APK, tocados com `Sound` (SoundPool no Android);
-- busca por tags, chips de tags e filtro “♥ Favoritos”;
-- tocar/parar no mesmo botão e o destaque volta ao normal quando o som termina;
-- favoritos persistidos no `Storage` do NSH (sobrevivem a fechar/abrir o app);
-- `<List>` nativo virtualizado (grid de 3 colunas no celular);
-- “+ Adicionar”, compartilhar, editar e remover ainda são placeholders desta primeira etapa.
+- **Metadados em SQLite** (`native/ext/soundboard-native`, `rusqlite` com SQLite embutido): 2.718 sons = 1.431 do Myinstants Brasil + 1.287 do Medo e Delírio em Brasília. O áudio continua em arquivo; o banco guarda título, tags, favorito, edições, se está removido e os dados de origem.
+- **Medo e Delírio identificado nos metadados**: `source: "medo-e-delirio"`, `collection: "Medo e Delírio em Brasília"`, `author`, `type` (`INSERT`/`MUSIC`), além da tag `medo e delirio` em todos; o chip “🎙 Medo e Delírio” filtra a lista e a linha de tags do cartão começa com `medo e delirio · podcast · …`.
+- **Busca por tags**, filtro “♥ Favoritos” (persistido no banco), **editar título/tags**, **remover** botões (padrões ficam escondidos) e **⟲ Restaurar** padrões (mantém favoritos e sons adicionados).
+- **+ Adicionar**: escolhe um áudio (até 8 MB) pelo seletor do Android, salva em `dataDir/custom/` e registra no SQLite.
+- **Compartilhar**: botão usa o Share nativo do NSH (`nsh-extra`), baixando o áudio para o cache local antes.
+- **Reprodução**: `Sound` (SoundPool) para clipes ≤ 4,9 s e ≤ 8 MB; `AudioPlayer` (MediaPlayer) para os maiores. O áudio é baixado sob demanda das fontes públicas (Myinstants no GitHub Pages; Medo e Delírio em `sidroniolima.com.br`), fica em cache em `dataDir/audio/` e funciona offline depois de tocado.
+- **Lista virtualizada nativa** (`<List>`), 3/4/6 colunas conforme a largura, e tocar/parar no mesmo botão.
 
-Metadados ainda vêm de [`native/src/catalog.ts`](native/src/catalog.ts) (gerado a partir do `site/data/sounds.json`); SQLite + edição/adição/compartilhamento entram na próxima etapa (crate Rust em `ext/`).
+Limitações atuais: arquivos > 8 MB não entram no cache local (tocam online via `AudioPlayer`, mas não dá para compartilhá-los); “adicionar” aceita até 8 MB; ainda não há “baixar todos”; iOS não foi compilado (exige macOS/Xcode).
 
-Pré-requisitos: NSH (`nsh`), Android SDK com `platforms;android-35`, `build-tools` e `platform-tools`, e um aparelho/emulador (Android 8+). Neste PC o SDK foi montado em `C:\Users\macin\tools\android\sdk` (junctions para os componentes já baixados), com `ANDROID_HOME`/`ANDROID_SDK_ROOT` configurados no usuário; o `nsh` ficou em `%LOCALAPPDATA%\nsh\bin`.
+Pré-requisitos: NSH (`nsh`), Android SDK com `platforms;android-35`, `build-tools`, `platform-tools` e NDK, JDK 17, Rust com os alvos Android (`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`). Neste PC: SDK em `C:\Users\macin\tools\android\sdk`, NDK `29.0.14206865`, JDK 17 em `C:\Users\macin\tools\jdk17`, `nsh` em `%LOCALAPPDATA%\nsh\bin`.
 
 ```powershell
+$env:ANDROID_HOME = "$env:USERPROFILE\tools\android\sdk"
+$env:ANDROID_NDK_HOME = "$env:ANDROID_HOME\ndk\29.0.14206865"
+$env:JAVA_HOME = "$env:USERPROFILE\tools\jdk17"
+$ndkBin = "$env:ANDROID_NDK_HOME\toolchains\llvm\prebuilt\windows-x86_64\bin"
+$env:PATH = "$ndkBin;$env:PATH"; $env:LIBCLANG_PATH = $ndkBin  # bindgen do quickjs usa o libclang do NDK
 cd native
 nsh check
-nsh package --target android --run   # compila, instala e abre no aparelho via adb
+nsh package --target android --abi arm64-v8a --run   # compila, instala e abre no aparelho via adb
 ```
 
-O APK fica em `native/.nsh/out/SoundBoard.apk` (assinado com a debug key). O app instalado no aparelho de teste tem o id `com.macintoxic.soundboard`.
+O primeiro build Rust para Android demora alguns minutos (compila o runtime NSH + SQLite para o ABI); depois fica em cache. O APK fica em `native/.nsh/out/SoundBoard.apk` (debug key). O app instalado no aparelho de teste tem o id `com.macintoxic.soundboard`. Para regerar o catálogo embutido (metadados + durações) a partir do `site/data/sounds.json` e da pasta `medo-e-delirio-audios/`: `node tools/build-native-catalog.mjs`.
 
 ## Estrutura
 
@@ -125,8 +132,11 @@ tools/
   serve.mjs               → servidor local (sem dependências)
   make-icons.py           → gera os ícones com Pillow (opcional)
 .github/workflows/pages.yml → deploy automático no GitHub Pages
-native/                   → MVP do app nativo em NSH (App.tsx + catálogo curto + 34 MP3s)
-docs/nsh-mvp.png          → captura do MVP nativo rodando no aparelho
+native/                   → app nativo em NSH (App.tsx, ext/soundboard-native com SQLite, catálogo JSON)
+  ext/soundboard-native/  → crate Rust: banco SQLite + seed do catálogo (assets/catalog.json)
+docs/nsh-native.png       → captura do app nativo com o catálogo completo
+docs/nsh-medo.png         → captura do filtro Medo e Delírio
+tools/build-native-catalog.mjs → gera o catálogo embutido no app nativo (com ffprobe)
 ```
 
 ## Observações

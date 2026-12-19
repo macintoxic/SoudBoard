@@ -1,7 +1,25 @@
 {
   "name": "SoundBoard",
   "id": "com.macintoxic.soundboard",
-  "version": "1.0.0",
-  "build": 1,
-  "icon": "icon.png"
+  "version": "1.1.0",
+  "build": 2,
+  "icon": "icon.png",
+  "capabilities": {
+    "fs": { "read": ["${dataDir}"], "write": ["${dataDir}"] },
+    "network": { "hosts": ["macintoxic.github.io", "sidroniolima.com.br"] },
+    "audio": true,
+    "picker": true,
+    "share": true
+  },
+  "dependencies": {
+    "nsh-extra": {
+      "version": "^0.10.1",
+      "features": [
+        "share"
+      ]
+    },
+    "soundboard-native": {
+      "path": "ext/soundboard-native"
+    }
+  }
 }
